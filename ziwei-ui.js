@@ -107,8 +107,25 @@
     let c;
     try { c = Z.chart(r); } catch (e) { A().toast(e.message); A().show("ziwei"); return; }
     const h = Z.horoscope(c, selYear);
-    const sel = selBranch != null ? c.byBranch(selBranch) : c.palaces[0];
     const pColor = p => p >= 60 ? "var(--good)" : p >= 40 ? "var(--mid)" : "var(--bad)";
+    const mh = Z.monthlyHoroscope(c, selYear);
+    const MN = ["正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
+    const ranked = mh.months.slice().sort((a, b) => b.index - a.index);
+    const monthCard = `<div class="card" id="zMonth">
+      <h2>${selYear} 流月運勢 <small>正月起於${Z.BRANCHES[mh.firstBranch]}宮</small></h2>
+      <p style="margin:0 0 8px;font-size:14px"><b style="color:var(--good)">較好：</b>${ranked.slice(0, 3).map(x => MN[x.m - 1]).join("、")}　<b style="color:var(--bad)">要小心：</b>${ranked.slice(-3).reverse().map(x => MN[x.m - 1]).join("、")}</p>
+      ${mh.months.map(x => `<details class="zm">
+        <summary><span class="zm-h"><b>${MN[x.m - 1]}</b><span class="g">${x.from}–${x.to}・${x.palace.name}</span></span>
+          <span class="zm-v"><span class="meter" style="flex:1;height:8px"><i style="width:${x.index}%;background:${x.index >= 58 ? "var(--good)" : x.index >= 48 ? "var(--mid)" : "var(--bad)"}"></i></span><b class="d" style="width:22px;text-align:right">${x.index}</b><span class="lk-${x.index >= 58 ? "g" : x.index >= 48 ? "m" : "b"}">${x.luck}</span></span></summary>
+        <div class="zm-b">
+          <p class="hint" style="margin:0">${x.gz}月・流月命宮在本命${x.palace.name}（${x.palace.gz}，主星：${x.palace.major.map(s => s.name).join("、") || "空宮"}），主題：${x.topic}${x.leapNote ? "。" + x.leapNote : ""}</p>
+          <ul class="notes" style="margin-top:4px">${x.hua.map(hh => `<li><b class="${HUA_CLS[hh.hua]} hb">化${hh.hua}</b> ${hh.star} → ${hh.palace || "（不在盤上）"}</li>`).join("")}</ul>
+          ${x.tips.length ? `<ul class="notes" style="margin-top:4px">${x.tips.map(t => `<li style="color:${t.good ? "var(--good)" : "var(--bad)"}">${esc(t.text)}</li>`).join("")}</ul>` : ""}
+          <details style="margin-top:4px"><summary>指數怎麼算的</summary><ul class="factors">${x.why.map(w => `<li><span>${esc(w.t)}</span><span class="d ${w.v > 0 ? "pos" : w.v < 0 ? "neg" : ""}">${w.v > 0 ? "+" : ""}${w.v}</span></li>`).join("")}</ul></details>
+        </div></details>`).join("")}
+      <p class="hint">流月以「斗君」法定正月宮位（流年命宮起正月逆數至生月，再起子時順數至生時），每月順行一宮；流月四化以該月命宮宮干起。指數綜合流月四化、流年四化與宮位星曜加權，50 為中性。各派算法不同，詳細解讀可按下方「逐月分析」交給 AI。</p>
+    </div>`;
+    const sel = selBranch != null ? c.byBranch(selBranch) : c.palaces[0];
     const aiIdx = (String(r.aiText || "").match(/整體運勢指數[^0-9\n]{0,8}(\d{1,3})/) || [])[1];
     const sihuaLine = c.sihua.map((s, i) => `${s}化${"祿權科忌"[i]}`).join("、");
     const center = `<div class="zcenter" style="grid-area:2/2/4/4">
@@ -163,9 +180,17 @@
       <ul class="notes" style="margin-top:0">${where(h.yearSihua)}</ul>
     </div>
 
+    ${monthCard}
+
     <div class="card">
       <h2>AI 解盤</h2>
       <label class="f"><span>想問的重點（選填）</span><textarea id="zQ" placeholder="例：適合轉換跑道嗎？2027 年感情運如何？">${esc(r.question || "")}</textarea></label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px">
+        <button class="btn alt sm zqk" data-q="整體命格與今年運勢">整體</button>
+        <button class="btn alt sm zqk" data-q="事業與財運">事業財運</button>
+        <button class="btn alt sm zqk" data-q="感情與婚姻">感情</button>
+        <button class="btn alt sm zqk" data-q="請逐月分析 ${selYear} 年每個月的運勢吉凶、趨吉避凶的方法與該注意的事">逐月分析</button>
+      </div>
       <div class="row">
         <button class="btn red" id="zAiRun">${r.aiText ? "重新解盤" : "用 Claude 解盤"}</button>
         <button class="btn alt" id="zAiCopy">複製給 Claude</button>
@@ -183,6 +208,7 @@
     $("#zYear").onchange = () => { const y = +$("#zYear").value; if (y >= 1900 && y <= 2100) { selYear = y; renderChart(id); } };
     $("#zThisYear").onclick = () => { selYear = new Date().getFullYear(); renderChart(id); };
     $("#zQ").onchange = () => { r.question = $("#zQ").value.trim(); A().persist(); };
+    document.querySelectorAll(".zqk").forEach(b => b.onclick = () => { $("#zQ").value = b.dataset.q; r.question = b.dataset.q; A().persist(); });
     $("#zBack").onclick = () => { location.hash = ""; A().show("ziwei"); };
     $("#zDel").onclick = () => { if (confirm(`確定刪除「${r.name}」的命盤？`)) { A().db.charts = A().db.charts.filter(x => x.id !== r.id); A().persist(); location.hash = ""; A().show("ziwei"); } };
     $("#zAiCopy").onclick = () => { r.question = $("#zQ").value.trim(); A().persist(); A().copyText(SYSTEM_ZW + "\n\n---\n\n" + buildPrompt(r, c)).then(ok => A().toast(ok ? "已複製，貼到 Claude App 即可" : "複製失敗")); };
@@ -207,6 +233,7 @@
 6. 程式提供的「簡易吉煞指數」只是機械加權，你要獨立判斷，可以推翻它。
 7. 緊扣命主提出的問題；不渲染宿命或恐懼，不做醫療、法律、投資的保證，以趨吉避凶的建議作結。
 8. 一定要用百分比或 0～100 分量化：整體運勢指數，以及事業、財運、感情、健康、人際五個面向的指數；若命主問了具體事件，再給出該事件的「成事機率」（5%～95%，以 5% 為單位）。
+9. 若命主問到逐月或流月運勢，參考資料中的流月宮位與流月四化，逐月給出 0～100 指數、吉凶、該月重點與趨吉避凶的做法，並標出全年最好與最需小心的月份；逐月內容放在「大限與流年」之後、「問題回答」之內。
 
 輸出格式（用 Markdown 標題與條列，不要用表格）：
 ## 命盤總評
@@ -220,6 +247,7 @@
 
   function buildPrompt(r, c) {
     const h = Z.horoscope(c, selYear);
+    const mh = Z.monthlyHoroscope(c, selYear);
     const starsText = p => {
       const s = [...p.major.map(x => x.name + (x.hua ? `化${x.hua}` : "")), ...p.lucky.map(x => x.name + (x.hua ? `化${x.hua}` : "")), ...p.sha.map(x => x.name)];
       return (p.major.length ? "" : `（空宮，對宮主星：${c.byBranch(p.branch + 6).major.map(x => x.name).join("、") || "無"}）`) + (s.join("、") || "無主要星曜") + (p.minor.length ? `；雜曜：${p.minor.map(x => x.name).join("、")}` : "");
@@ -237,6 +265,8 @@
       ``, `# ${selYear} 年運限（${h.gz}年，虛歲 ${h.age}）`,
       h.decade ? `大限：${h.decade.name}【${h.decade.gz}】${h.decade.decade[0]}-${h.decade.decade[1]} 歲；大限四化：${h.decadeSihua.map(x => `${x.star}化${x.hua}入${x.palace}`).join("、")}` : `尚未起大限`,
       `流年命宮：${h.liuMing.name}【${h.liuMing.gz}】；流年四化：${h.yearSihua.map(x => `${x.star}化${x.hua}入${x.palace}`).join("、")}`,
+      ``, `# ${selYear} 年流月（斗君法，正月起於${Z.BRANCHES[mh.firstBranch]}宮；流月四化以流月命宮宮干起；指數為程式規則加權）`,
+      ...mh.months.map(x => `- ${x.m}月（${x.gz}月，國曆 ${x.from}–${x.to}）流月命宮：${x.palace.name}【${x.palace.gz}】｜流月四化：${x.hua.map(hh => `${hh.star}化${hh.hua}入${hh.palace || "盤外"}`).join("、")}｜程式指數 ${x.index}（${x.luck}）${x.leapNote ? "｜" + x.leapNote : ""}`),
       ``, `# 想問的重點`, r.question || "（未指定，請做整體解盤，並著重上述運限年份）",
       ``, `請依上述命盤為我專業解盤。`,
     ];

@@ -332,8 +332,97 @@
     };
   }
 
+  // ---------- 流月 ----------
+  // 斗君：由流年命宮起正月，逆數至生月，再由該宮起子時順數至生時，即流年正月所在；流月依序順行。
+  // 流月四化以流月命宮的宮干起。指數為規則加權估計。
+  const TOPIC = {
+    命宮: ["自身狀態", "機會多、人緣佳、做事順手", "情緒與判斷容易失準，凡事三思"],
+    兄弟: ["手足、同事、現金周轉", "同事手足相助，資金周轉順", "現金周轉吃緊，避免借貸與作保"],
+    夫妻: ["感情、配偶、合作夥伴", "感情和睦，合作順利", "感情易起誤會，合夥意見分歧"],
+    子女: ["子女、部屬、投資合夥", "部屬得力，投資有收穫", "投資合夥易虧，留意子女與部屬狀況"],
+    財帛: ["收入與花費", "收入增加，適合談價、爭取報酬", "易破財或大筆支出，守住現金"],
+    疾厄: ["健康與身心", "身體狀況好轉", "身心疲勞，注意作息與健康檢查"],
+    遷移: ["外出、對外關係", "外出洽公有利，外地有貴人", "外出交通、口舌是非要小心"],
+    交友: ["朋友、客戶、人脈", "人脈帶財，客戶支持", "朋友客戶糾紛，慎防被拖累"],
+    官祿: ["工作與事業", "工作順利，有表現或升遷機會", "工作阻礙或變動，壓力大"],
+    田宅: ["家宅、不動產、財庫", "家宅平順，利置產存錢", "家中支出或房產問題"],
+    福德: ["心情、享受、精神", "心情愉快，有享受", "心情煩悶、睡眠不佳"],
+    父母: ["上司、長輩、文書合約", "長輩上司提攜，文書順利", "上司長輩壓力，合約文書易出錯"],
+  };
+  function monthlyHoroscope(c, year) {
+    const yh = horoscope(c, year);
+    const yb = mod(year - 4, 12), ys = mod(year - 4, 10);
+    const first = mod(yb - (c.monthUsed - 1) + c.hourIdx, 12);
+    const yearHua = yh.yearSihua; // [{hua, star, palace, branch}]
+    const yJi = yearHua.find(x => x.hua === "忌"), yLu = yearHua.find(x => x.hua === "祿");
+    const natalLu = c.palaces.filter(p => [...p.major, ...p.lucky].some(s => s.hua === "祿")).map(p => p.branch);
+    // 月份起訖（國曆）
+    const starts = [];
+    for (let m = 1; m <= 12; m++) {
+      try { starts.push({ m, d: lunarToSolar(year, m, 1, false) }); } catch { starts.push({ m, d: null }); }
+      try { const l = lunarToSolar(year, m, 1, true); starts.push({ m, leap: true, d: l }); } catch { }
+    }
+    let nextYear; try { nextYear = lunarToSolar(year + 1, 1, 1, false); } catch { nextYear = null; }
+    const dn = o => o ? dayNo(o.y, o.m, o.d) : null;
+    const fmt = n => { const o = dateFromDayNo(n); return `${o.m}/${o.d}`; };
+    const months = [];
+    for (let m = 1; m <= 12; m++) {
+      const b = mod(first + m - 1, 12), p = c.byBranch(b);
+      const idx = starts.findIndex(x => x.m === m && !x.leap);
+      let from = dn(starts[idx].d), to = idx + 1 < starts.length ? dn(starts[idx + 1].d) - 1 : dn(nextYear) - 1;
+      let leapNote = "";
+      const leap = starts.find(x => x.m === m && x.leap);
+      if (leap) { to = dn(leap.d) + 14; leapNote = `閏${m}月前半（至 ${fmt(to)}）併入本月，後半併入下月`; }
+      const prevLeap = starts.find(x => x.m === m - 1 && x.leap);
+      if (prevLeap) from = dn(prevLeap.d) + 15;
+      const sh = SIHUA[STEMS[p.stem]];
+      const hua = sh.map((star, i) => {
+        const pp = c.palaces.find(q => [...q.major, ...q.lucky].some(s => s.name === star));
+        return { hua: HUA[i], star, palace: pp ? pp.name : null, branch: pp ? pp.branch : null };
+      });
+      const san = [b, b + 4, b - 4].map(x => mod(x, 12)), opp = mod(b + 6, 12);
+      let s = p.score * 0.5; const why = [];
+      const add = (v, t) => { s += v; why.push({ v, t }); };
+      if (p.score) why.push({ v: Math.round(p.score * 5) / 10, t: `流月命宮${p.name}本身星曜` });
+      hua.forEach(h => {
+        if (h.branch == null) return;
+        const near = san.includes(h.branch) || h.branch === opp;
+        const self = h.branch === b;
+        if (h.hua === "祿") add(near ? 1.5 : 0.5, `${h.star}化祿入${h.palace}`);
+        if (h.hua === "祿" && yJi && yJi.star === h.star) add(1.5, `${h.star}化祿解流年化忌`);
+        if (h.hua === "權") add(near ? 1 : 0.3, `${h.star}化權入${h.palace}`);
+        if (h.hua === "科") add(near ? 0.8 : 0.3, `${h.star}化科入${h.palace}`);
+        if (h.hua === "忌") {
+          let v = self ? -2 : h.branch === opp ? -2 : san.includes(h.branch) ? -1 : -0.5;
+          let t = `${h.star}化忌${self ? "入流月命宮" : h.branch === opp ? `入${h.palace}沖流月命宮` : `入${h.palace}`}`;
+          if (h.palace === "財帛") { v -= 1; t += "（破財）"; }
+          if (natalLu.includes(h.branch)) { v -= 0.5; t += "（與生年化祿同宮）"; }
+          if (yJi && yJi.branch === h.branch) { v -= 1; t += "（與流年化忌疊）"; }
+          add(v, t);
+        }
+      });
+      if (yJi && yJi.branch != null) {
+        if (yJi.branch === b) add(-1.5, `流年${yJi.star}化忌在流月命宮`);
+        else if (yJi.branch === opp) add(-1.5, `流年${yJi.star}化忌沖流月命宮`);
+      }
+      if (yLu && yLu.branch != null && (san.includes(yLu.branch) || yLu.branch === opp)) add(1, `流年${yLu.star}化祿照流月命宮`);
+      const index = Math.max(5, Math.min(95, Math.round(50 + 8 * s)));
+      const luck = index >= 75 ? "大吉" : index >= 65 ? "吉" : index >= 58 ? "小吉" : index >= 48 ? "平" : index >= 40 ? "小凶" : "凶";
+      const tips = [];
+      hua.forEach(h => { if (h.palace && (h.hua === "祿" || h.hua === "忌")) tips.push({ good: h.hua === "祿", text: `${h.hua === "祿" ? "宜" : "防"}：${TOPIC[h.palace][h.hua === "祿" ? 1 : 2]}（${h.star}化${h.hua}入${h.palace}）` }); });
+      if (yJi && (yJi.branch === b || yJi.branch === opp)) tips.push({ good: false, text: `防：流年${yJi.star}化忌${yJi.branch === b ? "在" : "沖"}本月命宮，${TOPIC[yJi.palace][2]}` });
+      const monthStem = mod((ys % 5) * 2 + 2 + (m - 1), 10), monthBranch = mod(m + 1, 12);
+      months.push({
+        m, gz: STEMS[monthStem] + BRANCHES[monthBranch], branch: b, palace: p, palaceStem: STEMS[p.stem], hua,
+        from: from != null ? fmt(from) : "", to: to != null ? fmt(to) : "", leapNote,
+        index, luck, score: Math.round(s * 10) / 10, why, tips, topic: TOPIC[p.name][0],
+      });
+    }
+    return { year, gz: yh.gz, firstBranch: first, months, yearHua };
+  }
+
   root.Ziwei = {
     STEMS, BRANCHES, HOURS, PALACE_NAMES, LUCKY, SHA, SIHUA,
-    solarToLunar, lunarToSolar, chart, horoscope, resolveHour, segment, termDay,
+    solarToLunar, lunarToSolar, chart, horoscope, monthlyHoroscope, resolveHour, segment, termDay,
   };
 })(typeof window !== "undefined" ? window : globalThis);
