@@ -99,7 +99,7 @@
       <div class="zmin">${p.lucky.map(s => starHtml(s, "lk")).join("")}${p.sha.map(s => starHtml(s, "sh")).join("")}</div>
       ${p.selfHua.length ? `<div class="zself">${p.selfHua.map(f => `↺${f.star}${f.hua}`).join(" ")}</div>` : ""}
       <div class="zmisc">${p.minor.map(s => s.name).join(" ")}</div>
-      <div class="zfoot"><span class="pn">${p.name}</span>${tags.join("")}<span class="gz">${p.gz}・${p.decade[0]}-${p.decade[1]}</span></div>
+      <div class="zfoot"><span class="pn">${p.name}</span>${tags.join("")}<span class="gz">${p.gz}<span class="dr">${p.decade[0]}-${p.decade[1]}</span></span></div>
     </div>`;
   }
   function renderChart(id) {
