@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192">
 <title>六爻解卦</title>
+<script>try{var f=localStorage.getItem("iching.font");if(f)document.documentElement.setAttribute("data-font",f)}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -38,6 +39,18 @@ body{margin:0}
   --yang:#efe7db; --move:#e0675b;
 }
 body{background:var(--bg);color:var(--ink);font:16px/1.65 var(--sans);-webkit-text-size-adjust:100%}
+/* 字體大小：整頁等比例縮放（文字、間距、圖表一起），版面在較窄的有效寬度下自動重排，不會錯位 */
+:root{--ui-zoom:1}
+:root[data-font="s"]{--ui-zoom:.9}
+:root[data-font="l"]{--ui-zoom:1.15}
+:root[data-font="xl"]{--ui-zoom:1.3}
+body{zoom:var(--ui-zoom)}
+.fontbtn{margin-left:auto;flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:6px 10px;font:700 15px var(--serif);cursor:pointer}
+:root[data-font="xl"] header.top p{display:none}
+.zfoot .dr::before{content:"・"}
+:root[data-font="l"] .zfoot .dr,:root[data-font="xl"] .zfoot .dr{display:block}
+:root[data-font="l"] .zfoot .dr::before,:root[data-font="xl"] .zfoot .dr::before{content:none}
+.fontbtn small{font-size:11px;font-weight:500;color:var(--muted);margin-left:3px}
 .wrap{max-width:720px;margin:0 auto;padding:0 16px 96px}
 header.top{display:flex;align-items:center;gap:12px;padding:18px 0 10px}
 .seal{width:40px;height:40px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font:900 20px var(--serif);flex:none}
@@ -114,6 +127,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .factors{list-style:none;margin:10px 0 0;padding:0;font-size:13.5px}
 .factors li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed var(--line)}
 .factors li:last-child{border-bottom:0}
+.factors li>span:first-child{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.factors .d{flex:none;white-space:nowrap;width:auto!important;min-width:30px;text-align:right}
 .factors .g{color:var(--muted);font-size:12px;margin-right:6px}
 .factors .d{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .d.pos{color:var(--good)}.d.neg{color:var(--bad)}
@@ -215,6 +230,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px}
   <header class="top">
     <div class="seal">卦</div>
     <div><h1>六爻解卦</h1><p>六爻卜卦・紫微命盤・AI 解析・記錄歷程</p></div>
+    <button class="fontbtn" id="fontBtn" type="button" aria-label="切換字體大小">Aa<small id="fontLab">中</small></button>
   </header>
   <nav class="tabs">
     <button data-tab="new" aria-current="page">起卦</button>
@@ -344,6 +360,13 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px}
 
   <!-- 設定 -->
   <section id="v-settings" hidden>
+    <div class="card">
+      <h2>字體大小</h2>
+      <div class="seg" id="fontSeg" style="margin-bottom:6px">
+        <button type="button" data-f="s">小</button><button type="button" data-f="">中</button><button type="button" data-f="l">大</button><button type="button" data-f="xl">特大</button>
+      </div>
+      <p class="hint" style="margin:0">也可以按右上角的「Aa」快速切換。文字與版面會一起等比例放大，排版不會跑掉。</p>
+    </div>
     <div class="card">
       <h2>AI 解卦方式</h2>
       <p style="margin-top:0">規則排盤與經文完全在手機上離線運算。要讓 AI 做專業解讀，可擇一：</p>
@@ -732,6 +755,20 @@ $("#importFile").onchange = async e => {
 
 // ---------- 設定 ----------
 $("#apiKey").value = settings.apiKey; $("#model").value = settings.model; $("#effort").value = settings.effort;
+// ---------- 字體大小 ----------
+const FONTS = [["s", "小"], ["", "中"], ["l", "大"], ["xl", "特大"]];
+function applyFont(f) {
+  if (f) document.documentElement.setAttribute("data-font", f); else document.documentElement.removeAttribute("data-font");
+  try { f ? localStorage.setItem("iching.font", f) : localStorage.removeItem("iching.font"); } catch {}
+  const lab = (FONTS.find(x => x[0] === f) || FONTS[1])[1];
+  $("#fontLab").textContent = lab;
+  document.querySelectorAll("#fontSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f));
+  return lab;
+}
+const curFont = () => document.documentElement.getAttribute("data-font") || "";
+applyFont(curFont());
+$("#fontBtn").onclick = () => { const i = FONTS.findIndex(x => x[0] === curFont()); toast("字體：" + applyFont(FONTS[(i + 1) % FONTS.length][0])); };
+document.querySelectorAll("#fontSeg button").forEach(b => b.onclick = () => applyFont(b.dataset.f));
 $("#saveSettings").onclick = () => { settings = { apiKey: $("#apiKey").value.trim(), model: $("#model").value, effort: $("#effort").value }; save(SKEY, settings); toast("已儲存"); };
 
 // ---------- AI ----------
