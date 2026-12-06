@@ -243,18 +243,28 @@
   const CATEGORIES = [
     { id: "self", name: "自身運勢／整體", yong: "世" },
     { id: "wealth", name: "求財／投資／生意", yong: "妻財" },
+    { id: "stock", name: "股票／基金漲跌", yong: "妻財" },
     { id: "career", name: "工作／事業／升遷", yong: "官鬼" },
+    { id: "job", name: "求職／面試／錄取", yong: "官鬼" },
     { id: "exam", name: "考試／文書／合約", yong: "父母" },
     { id: "house", name: "房屋／車輛／長輩", yong: "父母" },
+    { id: "property", name: "買賣房屋／租屋", yong: "父母" },
     { id: "love", name: "感情／婚姻", yong: "love" },
     { id: "child", name: "子女／晚輩／寵物", yong: "子孫" },
+    { id: "pregnancy", name: "懷孕／生育", yong: "子孫" },
     { id: "health", name: "健康／疾病", yong: "世" },
     { id: "friend", name: "朋友／兄弟／合夥", yong: "兄弟" },
     { id: "lawsuit", name: "官司／糾紛", yong: "官鬼" },
     { id: "lost", name: "失物／尋物", yong: "妻財" },
     { id: "travel", name: "出行／搬遷", yong: "世" },
+    { id: "wait", name: "等人／尋人／對方會不會來", yong: "應" },
     { id: "other", name: "問他人／對方", yong: "應" },
   ];
+  const YONG_REASON = {
+    世: "問自身之事，以世爻為用神", 應: "問對方或他人，以應爻為用神", 妻財: "求財、投資、失物，以妻財為用神（男問感情亦取妻財）",
+    官鬼: "工作、功名、官司，以官鬼為用神（女問感情亦取官鬼）", 父母: "文書、考試、房屋、車輛、長輩，以父母為用神",
+    子孫: "子女、晚輩、生育，以子孫為用神", 兄弟: "兄弟、朋友、合夥，以兄弟為用神",
+  };
   const YONG_OPTIONS = ["世", "應", "父母", "兄弟", "子孫", "妻財", "官鬼"];
 
   function pickYong(category, gender, override) {
@@ -325,6 +335,47 @@
     const movChou = chou.filter(l => l.moving);
     if (movChou.length && !movJi.length) { notes.push("仇神發動，克制原神，間接不利。"); F("原神忌神", "仇神發動", -0.5); }
 
+    // 三合局：動爻、動爻所變、日辰、月建湊齊三合，且至少兩個成員來自動爻
+    const SANHE = [{ b: [8, 0, 4], wx: 4 }, { b: [11, 3, 7], wx: 0 }, { b: [2, 6, 10], wx: 1 }, { b: [5, 9, 1], wx: 3 }];
+    const mvLines = L.filter(l => l.moving);
+    const pool = new Map();
+    const addPool = (b, src) => { if (!pool.has(b)) pool.set(b, []); pool.get(b).push(src); };
+    mvLines.forEach(l => { addPool(l.branch, `${l.label}動`); addPool(l.change.branch, `${l.label}變`); });
+    addPool(chart.cal.dayBranch, "日辰"); addPool(chart.cal.monthBranch, "月建");
+    result.sanhe = [];
+    SANHE.forEach(g => {
+      if (!g.b.every(b => pool.has(b))) return;
+      // 傳統成局條件：至少兩個成員由動爻本身提供（三爻皆動、兩動一變、兩動加日月）
+      const movers = g.b.filter(b => pool.get(b).some(x => x.endsWith("動"))).length;
+      if (movers < 2) return;
+      const name = g.b.map(b => BRANCHES[b]).join("") + WX[g.wx] + "局";
+      const src = g.b.map(b => `${BRANCHES[b]}（${pool.get(b)[0]}）`).join("、");
+      const weak = g.b.some(b => chart.cal.kong.includes(b) || chong(chart.cal.monthBranch, b));
+      result.sanhe.push(name);
+      let d = 0, t;
+      if (g.wx === ywx) { d = 2; t = "用神成局，力量大增"; }
+      else if (sheng(g.wx, ywx)) { d = 1.5; t = "局生用神"; }
+      else if (ke(g.wx, ywx)) { d = -2; t = "局克用神"; }
+      else if (sheng(ywx, g.wx)) { d = -0.5; t = "局洩用神"; }
+      else { d = 0; t = "用神克局，耗力"; }
+      if (weak) d = d / 2;
+      notes.push(`動爻會成三合${name}（${src}）：${t}${weak ? "；但其中有空破，待出空填實時才成局" : ""}。`);
+      F("三合局", `三合${name}${t}`, d);
+    });
+    // 合與沖：日月、動爻對用神的合絆、沖散、化合
+    if (!viaFu) {
+      if (yong.moving && he(chart.cal.dayBranch, yong.branch)) { notes.push("用神發動而逢日合，為「合絆」：事情被牽住，常要等到沖開之日才動。"); F("合沖", "動而逢日合（合絆）", -0.3); }
+      else if (!yong.moving && (he(chart.cal.dayBranch, yong.branch) || he(chart.cal.monthBranch, yong.branch)) && yong.score > 0) { notes.push("用神旺而逢日月相合，合而有情，主得人相助。"); F("合沖", "旺而逢合", 0.5); }
+      mvLines.filter(l => l !== yong).forEach(l => {
+        if (he(l.branch, yong.branch)) { notes.push(`${l.label}${l.liuqin}${l.gz}發動合用神：有人牽線促成，但也可能被牽絆。`); F("合沖", `${l.label}動合用神`, 0.3); }
+        if (chong(l.branch, yong.branch) && !yong.moving) {
+          if (yong.score > 0) { notes.push(`${l.label}${l.liuqin}${l.gz}發動沖用神：用神旺而被沖，為「沖起」，事情被推動。`); F("合沖", `${l.label}沖起用神`, 0.3); }
+          else { notes.push(`${l.label}${l.liuqin}${l.gz}發動沖用神：用神衰而被沖，為「沖散」，事情易散。`); F("合沖", `${l.label}沖散用神`, -1); }
+        }
+      });
+      if (yong.moving && yong.change && he(yong.change.branch, yong.branch)) { notes.push("用神化合：變爻與本爻相合，主事情有著落、有人呼應。"); F("合沖", "用神化合", 0.5); }
+    }
+
     // 世應
     const shiL = L[chart.shi], yingL = L[chart.ying];
     if (sheng(yingL.wx, shiL.wx)) { notes.push("應生世：對方或環境對我有利。"); F("世應", "應生世", 0.5); }
@@ -347,6 +398,9 @@
     result.probability = toProbability(s);
     result.verdict = s >= 2.5 ? "吉" : s >= 1 ? "小吉" : s > -1 ? "平（成敗參半）" : s > -2.5 ? "小凶（阻礙較多）" : "凶";
     result.timing = timing(yong, chart.cal, viaFu);
+    result.targets = timingTargets(yong, chart, viaFu);
+    result.dates = resolveDates(chart.cal, result.targets);
+    result.yongReason = YONG_REASON[yongName] || "";
     return result;
   }
 
@@ -371,6 +425,69 @@
     }
     out.push("近事以日論、遠事以月論，僅供參考。");
     return out;
+  }
+
+  // 應期目標：哪些地支的日、月（供換算成實際日期）
+  function timingTargets(y, chart, viaFu) {
+    const t = [], cal = chart.cal;
+    const add = (kind, branch, why) => { if (!t.some(x => x.kind === kind && x.branch === branch)) t.push({ kind, branch, why }); };
+    const chongB = (y.branch + 6) % 12, heB = (13 - y.branch) % 12;
+    if (y.kong) { add("day", y.branch, "填實"); add("day", chongB, "沖空"); add("xun", null, "出旬"); }
+    if (y.yuepo) { add("day", y.branch, "填實"); add("nextMonth", null, "出月"); }
+    if (y.mu) add("day", (cal.dayBranch + 6) % 12, "沖開墓庫");
+    if (viaFu) { add("day", y.branch, "伏神值日"); add("day", (y.fei.branch + 6) % 12, "沖去飛神"); }
+    if (!t.length) {
+      if (y.moving && he(cal.dayBranch, y.branch)) { add("day", (cal.dayBranch + 6) % 12, "沖開合絆"); add("day", y.branch, "值日"); }
+      else if (y.moving) { add("day", heB, "逢合"); add("day", y.branch, "值日"); }
+      else if (y.score > 0) { add("day", chongB, "逢沖而動"); add("day", y.branch, "值日"); }
+      else { add("day", y.branch, "值日"); add("month", { 0: 3, 1: 6, 2: 4, 3: 9, 4: 0 }[y.wx], "得令之月"); }
+    }
+    if (y.branch != null && !t.some(x => x.kind === "month")) add("month", y.branch, "值月");
+    return t;
+  }
+  // 把應期地支換算成占卜日之後的國曆日期
+  function addDaysStr(date, k) { const [yy, mm, dd] = date.split("-").map(Number); const t = new Date(Date.UTC(yy, mm - 1, dd + k)); return t.toISOString().slice(0, 10); }
+  function resolveDates(cal, targets) {
+    const out = [];
+    const fmt = d => { const [, m, dd] = d.split("-").map(Number); return `${m}/${dd}`; };
+    const dayBranchOf = d => calendar(d).dayBranch;
+    targets.forEach(tg => {
+      if (tg.kind === "day") {
+        const list = [];
+        for (let k = 1; k <= 60 && list.length < 3; k++) { const d = addDaysStr(cal.date, k); if (dayBranchOf(d) === tg.branch) list.push(d); }
+        out.push({ kind: "日", label: `${BRANCHES[tg.branch]}日（${tg.why}）`, dates: list, text: list.map(fmt).join("、") });
+      } else if (tg.kind === "xun") {
+        const dayGz = calendar(cal.date); const left = 10 - ((STEMS.indexOf(dayGz.day[0])) % 10);
+        const d = addDaysStr(cal.date, left);
+        out.push({ kind: "日", label: "出旬（旬空結束）", dates: [d], text: fmt(d) + " 起" });
+      } else if (tg.kind === "month" || tg.kind === "nextMonth") {
+        let prev = cal.monthBranch, found = null;
+        for (let k = 1; k <= 400; k++) {
+          const d = addDaysStr(cal.date, k), mb = calendar(d).monthBranch;
+          if (mb !== prev && (tg.kind === "nextMonth" || mb === tg.branch)) { found = d; break; }
+          prev = mb;
+        }
+        if (found) {
+          let end = found;
+          for (let k = 1; k <= 32; k++) { const d = addDaysStr(found, k); if (calendar(d).monthBranch !== calendar(found).monthBranch) { end = addDaysStr(d, -1); break; } }
+          const mb = calendar(found).monthBranch;
+          out.push({ kind: "月", label: `${BRANCHES[mb]}月（${tg.why}）`, dates: [found], text: `${fmt(found)}–${fmt(end)}` });
+        }
+      }
+    });
+    return out;
+  }
+
+  // 問題品質檢查：時間範圍、一事一問
+  function checkQuestion(q) {
+    const tips = [];
+    const s = String(q || "").trim();
+    if (!s) return tips;
+    if (s.length < 6) tips.push("問題有點籠統，建議寫出具體的人、事、結果。");
+    if (!/(今天|明天|後天|本週|這週|下週|週|月|年|日|天內|前|之內|以內|近期|最近|今年|明年|\d)/.test(s)) tips.push("建議加上時間範圍（例如：三個月內、今年底前），應期與判斷會更準。");
+    if (/還是|或是|或者|以及|和.*(會|能|可)/.test(s) || (s.match(/[?？]/g) || []).length > 1) tips.push("一卦只問一件事；有兩個選項時，建議分開各卜一卦（例如「選 A 公司好嗎？」）。");
+    if (/怎麼辦|該怎麼|如何/.test(s)) tips.push("卦象擅長回答「會不會、能不能、好不好」，建議改成可判斷結果的問法。");
+    return tips;
   }
 
   // 朱熹《易學啟蒙》變爻占法：決定主要參考的經文
@@ -406,6 +523,6 @@
 
   root.IChing = {
     STEMS, BRANCHES, WX, TRI, TRI_NAMES, LIUQIN, CATEGORIES, YONG_OPTIONS,
-    calendar, cast, analyze, readingTexts, fromNumbers, fromTrigrams, lineLabel, fullName, HEX, PALACE,
+    calendar, cast, analyze, readingTexts, checkQuestion, resolveDates, YONG_REASON, fromNumbers, fromTrigrams, lineLabel, fullName, HEX, PALACE,
   };
 })(typeof window !== "undefined" ? window : globalThis);

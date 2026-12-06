@@ -282,6 +282,15 @@
 
     const byBranch = b => palaces.find(p => p.branch === mod(b, 12));
     palaces.forEach(p => { p.sanfang = [byBranch(p.branch + 6), byBranch(p.branch + 4), byBranch(p.branch - 4)].map(x => x.name); });
+    palaces.forEach(p => p.major.forEach(x => { x.bright = brightOf(x.name, p.branch); }));
+    // 宮干飛化：每宮宮干的四化飛入哪一宮；飛回本宮為自化
+    palaces.forEach(p => {
+      p.fly = SIHUA[STEMS[p.stem]].map((star, i) => {
+        const to = palaces.find(q => [...q.major, ...q.lucky].some(x => x.name === star));
+        return { hua: HUA[i], star, to: to ? to.name : null, toBranch: to ? to.branch : null };
+      });
+      p.selfHua = p.fly.filter(f => f.toBranch === p.branch);
+    });
     scorePalaces(palaces, byBranch);
 
     return {
@@ -294,6 +303,16 @@
   }
 
   // 簡易吉煞指數：本宮全計、對宮 0.6、三合宮各 0.4；換算 5～95
+  // 十四主星亮度（通行表，自寅宮起依序至丑宮；各派略有差異）
+  const BRIGHT = {
+    紫微: "旺旺得旺廟廟旺旺得旺平廟", 天機: "得旺利平廟陷得旺利平廟陷", 太陽: "旺廟旺旺旺得得陷不陷陷不",
+    武曲: "得利廟平旺廟得利廟平旺廟", 天同: "利平平廟陷不旺平平廟旺不", 廉貞: "廟平利陷平利廟平利陷平利",
+    天府: "廟得廟得旺廟得旺廟得廟廟", 太陰: "旺陷陷陷不不利不旺廟廟廟", 貪狼: "平利廟陷旺廟平利廟陷旺廟",
+    巨門: "廟廟陷旺旺不廟廟陷旺旺不", 天相: "廟陷得得廟得廟陷得得廟廟", 天梁: "廟廟廟陷廟旺陷得廟陷廟旺",
+    七殺: "廟旺廟平旺廟廟廟廟平旺廟", 破軍: "得陷旺平廟旺得陷旺平廟旺",
+  };
+  const BRIGHT_V = { 廟: 0.6, 旺: 0.4, 得: 0.15, 利: 0.1, 平: 0, 不: -0.3, 陷: -0.6 };
+  const brightOf = (star, b) => BRIGHT[star] ? BRIGHT[star][mod(b - 2, 12)] : "";
   function rawScore(p) {
     let s = 0; const items = [];
     const add = (label, v) => { s += v; items.push({ label, v }); };
@@ -302,6 +321,10 @@
     p.minor.filter(x => x.name === "天馬").forEach(() => add("天馬", 0.5));
     [...p.major, ...p.lucky].forEach(x => { if (x.hua) add(`${x.name}化${x.hua}`, { 祿: 1.5, 權: 1, 科: 1, 忌: -1.5 }[x.hua]); });
     if (!p.major.length) add("空宮（無主星）", -0.5);
+    else {
+      const v = p.major.reduce((a, x) => a + (BRIGHT_V[x.bright] || 0), 0) / p.major.length;
+      if (v) add(`主星亮度（${p.major.map(x => x.name + x.bright).join("、")}）`, Math.round(v * 100) / 100);
+    }
     return { s, items };
   }
   function scorePalaces(palaces, byBranch) {
@@ -421,8 +444,126 @@
     return { year, gz: yh.gz, firstBranch: first, months, yearHua };
   }
 
+  // ---------- 格局 ----------
+  function patterns(c) {
+    const P = c.palaces, ming = P[0], byB = c.byBranch;
+    const san = [ming, byB(ming.branch + 6), byB(ming.branch + 4), byB(ming.branch - 4)];
+    const allIn = list => list.flatMap(p => [...p.major, ...p.lucky, ...p.sha, ...p.minor]);
+    const has = (list, name) => allIn(list).some(x => x.name === name);
+    const starIn = (p, name) => [...p.major, ...p.lucky, ...p.sha, ...p.minor].find(x => x.name === name);
+    const out = [];
+    const add = (name, good, desc) => out.push({ name, good, desc });
+    const L = byB(ming.branch - 1), R = byB(ming.branch + 1);
+    const flank = (a, b) => (starIn(L, a) && starIn(R, b)) || (starIn(L, b) && starIn(R, a));
+    if (starIn(ming, "紫微") && starIn(ming, "天府")) add("紫府同宮", true, "命宮紫微天府同宮，穩重有領導力，一生衣祿豐足。");
+    else if (has(san, "紫微") && has(san, "天府")) add("紫府朝垣", true, "命宮三方會紫微、天府，格局穩健，有貴氣與資源。");
+    if (["七殺", "破軍", "貪狼"].every(n => has(san, n))) add("殺破狼", null, "三方會殺破狼，人生多變動、宜開創；起伏大，衝勁強。");
+    if (["天機", "太陰", "天同", "天梁"].every(n => has(san, n))) add("機月同梁", true, "適合公職、企劃、專業與穩定體系，靠腦力與資歷累積。");
+    if (has(san, "天府") && has(san, "天相") && !(starIn(ming, "紫微") && starIn(ming, "天府"))) add("府相朝垣", true, "三方會天府天相，得人支持，財庫與名位穩定。");
+    const sun = allIn(san).find(x => x.name === "太陽"), moon = allIn(san).find(x => x.name === "太陰");
+    if (sun && moon) {
+      if (/[廟旺]/.test(sun.bright) && /[廟旺]/.test(moon.bright)) add("日月並明", true, "太陽太陰皆明亮會命，聰明有名望，事業順遂。");
+      if (/[陷不]/.test(sun.bright) && /[陷不]/.test(moon.bright)) add("日月反背", false, "太陽太陰皆失輝，勞心勞力、先難後易，宜晚發與外地發展。");
+    }
+    const juri = byB(2); if (starIn(juri, "巨門") && starIn(juri, "太陽") && san.includes(juri)) add("巨日同宮（寅）", true, "巨門太陽同在寅宮會命，口才與名聲俱佳，利公職、教育、法律、傳播。");
+    if (starIn(ming, "巨門") && (ming.branch === 0 || ming.branch === 6) && ming.major.some(x => x.hua && x.hua !== "忌")) add("石中隱玉", true, "巨門在子午坐命逢祿權科，才華內斂、大器晚成。");
+    if (starIn(ming, "紫微") && has(san, "左輔") && has(san, "右弼")) add("君臣慶會", true, "紫微得左輔右弼會照，有領導力、得部屬擁戴。");
+    const huaIn = h => san.some(p => [...p.major, ...p.lucky].some(x => x.hua === h));
+    if (huaIn("祿") && huaIn("權") && huaIn("科")) add("三奇加會", true, "生年祿權科齊會命宮三方，名利雙收的好格局。");
+    if (san.some(p => (starIn(p, "祿存") || [...p.major, ...p.lucky].some(x => x.hua === "祿")) && starIn(p, "天馬"))) add("祿馬交馳", true, "祿與天馬同宮會命，動中求財，外出、業務、貿易有利。");
+    if (has(san, "祿存") && huaIn("祿")) add("雙祿交流", true, "祿存與化祿同會命宮三方，財源多、善理財。");
+    if (san.some(p => starIn(p, "貪狼") && starIn(p, "火星"))) add("火貪格", true, "貪狼遇火星，主突發的機會與橫財，但來得快也去得快。");
+    if (san.some(p => starIn(p, "貪狼") && starIn(p, "鈴星"))) add("鈴貪格", true, "貪狼遇鈴星，主意外的機會與突破，宜把握、勿貪多。");
+    const opp = byB(ming.branch + 6);
+    if ((starIn(ming, "天魁") && starIn(opp, "天鉞")) || (starIn(ming, "天鉞") && starIn(opp, "天魁"))) add("坐貴向貴", true, "天魁天鉞分坐命遷，一生多貴人提攜。");
+    if (flank("天魁", "天鉞")) add("魁鉞夾命", true, "命宮被天魁天鉞所夾，貴人運強。");
+    if (flank("左輔", "右弼")) add("左右夾命", true, "命宮被左輔右弼所夾，得助力、人緣好。");
+    if (flank("文昌", "文曲")) add("昌曲夾命", true, "命宮被文昌文曲所夾，聰明、利考試文書。");
+    if (flank("擎羊", "陀羅")) add("羊陀夾命", false, "命宮被擎羊陀羅所夾（祿存坐命），守財有餘、開創受制，宜穩紮穩打。");
+    if (flank("地空", "地劫")) add("空劫夾命", false, "命宮被地空地劫所夾，理想多、現實易落空，理財宜保守。");
+    if (flank("火星", "鈴星")) add("火鈴夾命", false, "命宮被火星鈴星所夾，脾氣急、易遇突發壓力。");
+    P.forEach(p => { if ([...p.major, ...p.lucky].some(x => x.hua === "忌")) { const l = byB(p.branch - 1), r = byB(p.branch + 1); if ((starIn(l, "擎羊") && starIn(r, "陀羅")) || (starIn(l, "陀羅") && starIn(r, "擎羊"))) add(`羊陀夾忌（${p.name}）`, false, `${p.name}的化忌被擎羊陀羅所夾，這方面最容易受困，宜特別留意。`); } });
+    if (!ming.major.length) add("命無正曜", null, `命宮無主星，借對宮${opp.major.map(x => x.name).join("、") || "—"}論，個性較隨環境調整，可塑性高。`);
+    if (ming.major.concat(ming.lucky).some(x => x.hua === "忌")) add("化忌坐命", false, "生年化忌在命宮，執著心重、凡事較辛苦，但也最能專注深耕。");
+    if (starIn(ming, "地空") || starIn(ming, "地劫")) add("命逢空劫", false, "命宮有地空或地劫，想法獨特、不按牌理，錢財宜保守。");
+    if (has(san, "文昌") && has(san, "文曲")) add("文星拱命", true, "文昌文曲會命，才學佳，利考試、文書、專業證照。");
+    return out;
+  }
+
+  // ---------- 主題問事 ----------
+  const TOPICS = [
+    { id: "overall", name: "整體運勢", palace: "命宮" }, { id: "career", name: "事業工作", palace: "官祿" },
+    { id: "wealth", name: "財運收入", palace: "財帛" }, { id: "love", name: "感情婚姻", palace: "夫妻" },
+    { id: "health", name: "健康身體", palace: "疾厄" }, { id: "home", name: "置產家庭", palace: "田宅" },
+    { id: "people", name: "人際貴人", palace: "交友" }, { id: "travel", name: "出行遷動", palace: "遷移" },
+    { id: "study", name: "考試文書", palace: "父母" }, { id: "child", name: "子女投資", palace: "子女" },
+  ];
+  // 四化落點對某宮的影響：落本宮最重，沖照（對宮）次之，三合再次之
+  function huaHits(list, b, label) {
+    let s = 0; const why = [];
+    list.forEach(h => {
+      if (h.branch == null) return;
+      const own = h.branch === b, opp = h.branch === mod(b + 6, 12), tri = h.branch === mod(b + 4, 12) || h.branch === mod(b - 4, 12);
+      let v = 0, w = "";
+      if (h.hua === "祿") { v = own ? 1.5 : opp || tri ? 0.6 : 0; w = own ? "入" : "照"; }
+      if (h.hua === "權") { v = own ? 1 : opp || tri ? 0.4 : 0; w = own ? "入" : "照"; }
+      if (h.hua === "科") { v = own ? 0.8 : opp || tri ? 0.3 : 0; w = own ? "入" : "照"; }
+      if (h.hua === "忌") { v = own ? -2 : opp ? -1.5 : tri ? -0.6 : 0; w = own ? "入" : opp ? "沖" : "照"; }
+      if (v) { s += v; why.push({ v, t: `${label}${h.star}化${h.hua}${w}` }); }
+    });
+    return { s, why };
+  }
+  const locate = (c, stem) => SIHUA[STEMS[stem]].map((star, i) => {
+    const p = c.palaces.find(q => [...q.major, ...q.lucky].some(x => x.name === star));
+    return { hua: HUA[i], star, branch: p ? p.branch : null, palace: p ? p.name : null };
+  });
+  function topicAnalysis(c, topicId, year) {
+    const T = TOPICS.find(t => t.id === topicId) || TOPICS[0];
+    const ti = PALACE_NAMES.indexOf(T.palace);
+    const natal = c.palaces[ti];
+    const h = horoscope(c, year);
+    const why = [];
+    let s = natal.score * 0.4;
+    why.push({ v: Math.round(natal.score * 4) / 10, t: `本命${T.palace}（${natal.major.map(x => x.name + x.bright).join("、") || "空宮"}）基礎` });
+    let decP = null, yearP = null;
+    if (h.decade) {
+      const db = mod(h.decade.branch - ti, 12); decP = c.byBranch(db);
+      const dl = locate(c, h.decade.stem);
+      s += decP.score * 0.3; why.push({ v: Math.round(decP.score * 3) / 10, t: `大限${T.palace}落本命${decP.name}（星曜${decP.score >= 0 ? "有利" : "偏弱"}）` });
+      const r1 = huaHits(dl, db, "大限"); s += r1.s; why.push(...r1.why);
+    }
+    const yb = mod(year - 4, 12), ys = mod(year - 4, 10);
+    const yp = mod(yb - ti, 12); yearP = c.byBranch(yp);
+    const yl = locate(c, ys);
+    s += yearP.score * 0.3; why.push({ v: Math.round(yearP.score * 3) / 10, t: `流年${T.palace}落本命${yearP.name}（星曜${yearP.score >= 0 ? "有利" : "偏弱"}）` });
+    const r2 = huaHits(yl, yp, "流年"); s += r2.s; why.push(...r2.why);
+    if (yp !== natal.branch) { const r3 = huaHits(yl, natal.branch, "流年→本命"); s += r3.s * 0.5; r3.why.forEach(w => why.push({ v: w.v * 0.5, t: w.t })); }
+    const index = Math.max(5, Math.min(95, Math.round(50 + 8 * s)));
+    // 逐月：流月四化對「流月的主題宮」與「本命主題宮」的影響
+    const mh = monthlyHoroscope(c, year);
+    const months = mh.months.map(m => {
+      const mb = mod(m.branch - ti, 12);
+      const ml = m.hua.map(x => ({ ...x }));
+      const a = huaHits(ml, mb, ""), b2 = huaHits(ml, natal.branch, ""), cY = huaHits(yl, mb, "");
+      const v = c.byBranch(mb).score * 0.4 + a.s + b2.s * 0.5 + cY.s * 0.5;
+      return { m: m.m, from: m.from, to: m.to, gz: m.gz, palace: c.byBranch(mb).name, v: Math.round(v * 10) / 10, index: Math.max(5, Math.min(95, Math.round(50 + 8 * v))) };
+    });
+    const sorted = months.slice().sort((a, b) => b.v - a.v);
+    return {
+      topic: T, year, gz: h.gz, age: h.age, index, score: Math.round(s * 10) / 10, why: why.filter(w => w.v),
+      natal, decadePalace: decP, yearPalace: yearP, decade: h.decade, yearSihua: yl, months,
+      best: sorted.slice(0, 3), worst: sorted.slice(-2).reverse(),
+      luck: index >= 75 ? "大吉" : index >= 65 ? "吉" : index >= 55 ? "小吉" : index >= 45 ? "平" : index >= 35 ? "小凶" : "凶",
+    };
+  }
+  function yearlyCurve(c, topicId, from, n) {
+    const out = [];
+    for (let y = from; y < from + n; y++) { const t = topicAnalysis(c, topicId, y); out.push({ year: y, gz: t.gz, age: t.age, index: t.index, decade: t.decade ? t.decade.name : "" }); }
+    return out;
+  }
+
   root.Ziwei = {
     STEMS, BRANCHES, HOURS, PALACE_NAMES, LUCKY, SHA, SIHUA,
-    solarToLunar, lunarToSolar, chart, horoscope, monthlyHoroscope, resolveHour, segment, termDay,
+    solarToLunar, lunarToSolar, chart, horoscope, monthlyHoroscope, patterns, topicAnalysis, yearlyCurve, TOPICS, BRIGHT, resolveHour, segment, termDay,
   };
 })(typeof window !== "undefined" ? window : globalThis);

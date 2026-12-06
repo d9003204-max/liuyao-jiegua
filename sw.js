@@ -1,5 +1,5 @@
 // 網路優先，失敗時改用快取，讓 App 可離線開啟（排盤與經文皆為本機運算）。
-const CACHE = "iching-v3";
+const CACHE = "iching-v4";
 const SHELL = ["./", "index.html", "data.js", "engine.js", "ziwei.js", "ziwei-ui.js", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

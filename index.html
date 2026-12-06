@@ -117,6 +117,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .factors .g{color:var(--muted);font-size:12px;margin-right:6px}
 .factors .d{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .d.pos{color:var(--good)}.d.neg{color:var(--bad)}
+.qtips{margin:-6px 0 12px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:13px;color:var(--ink);line-height:1.55}
+.answer{border:2px solid var(--accent)}
+.answer .big{font:900 26px/1.25 var(--serif);margin:4px 0 2px}
+.answer .row2{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.answer .kv{flex:1 1 140px;background:var(--soft);border-radius:10px;padding:8px 10px;font-size:14px}
+.answer .kv b{display:block;font-size:12px;color:var(--muted);font-weight:500;margin-bottom:2px}
+.dates{list-style:none;margin:4px 0 0;padding:0;font-size:14px}
+.dates li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.dates li:last-child{border-bottom:0}
+.dates .k{color:var(--muted)}
 .verdict{display:inline-block;font:900 18px var(--serif);padding:2px 14px;border-radius:8px;color:#fff}
 .v-good{background:var(--good)}.v-mid{background:var(--mid)}.v-bad{background:var(--bad)}
 ul.notes{margin:10px 0 0;padding-left:20px}ul.notes li{margin:3px 0}
@@ -163,6 +173,28 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px}
 .zcenter .zname{font:900 20px var(--serif);color:var(--ink);margin-bottom:4px}
 .zcenter .zsh{color:var(--ink)}
 .zrow{cursor:pointer}
+.br{font-size:9px;font-weight:700;margin-left:1px;vertical-align:-1px}
+.br-g{color:var(--good)}.br-m{color:var(--muted)}.br-b{color:var(--bad)}
+.zself{font-size:10px;color:#7a4fb5;font-weight:700;margin-top:1px}
+.pats{list-style:none;margin:0;padding:0}
+.pats li{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.pats li:last-child{border-bottom:0}
+.pt{align-self:flex-start;font:700 14px var(--serif);padding:1px 10px;border-radius:999px;color:#fff}
+.pt-g{background:var(--good)}.pt-b{background:var(--bad)}.pt-m{background:var(--mid)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip2{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:5px 12px;font:14px var(--sans);cursor:pointer}
+.chip2.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.answer2{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:14px}
+.answer2 p{margin:4px 0}
+.mchip{display:inline-block;font-size:12.5px;border-radius:6px;padding:1px 7px;margin:2px 4px 2px 0;color:#fff}
+.mchip.g{background:var(--good)}.mchip.b{background:var(--bad)}
+.curve{display:flex;align-items:flex-end;gap:4px;height:130px;padding-top:16px}
+.cv{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;cursor:pointer;min-width:0}
+.cv i{display:block;width:100%;border-radius:4px 4px 0 0;min-height:3px}
+.cvn{font-size:11px;font-weight:700;margin-bottom:2px}
+.cvy{font-size:11px;color:var(--muted);margin-top:3px}
+.cv.now .cvy{color:var(--ink);font-weight:700}
+.cv.now i{outline:2px solid var(--ink);outline-offset:1px}
 .zm{border-bottom:1px dashed var(--line);padding:6px 0}
 .zm:last-of-type{border-bottom:0}
 .zm>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--ink);font-size:14px}
@@ -200,8 +232,9 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px}
       <datalist id="cases"></datalist>
       <label class="f"><span>問題（一卦一事，越具體越好）</span>
         <textarea name="question" required placeholder="例：這次面試三個月內能否被錄取？"></textarea></label>
+      <div id="qTips" class="qtips" hidden></div>
       <div class="row">
-        <label class="f"><span>類別（決定用神）</span><select name="category"></select></label>
+        <label class="f"><span>類別（決定用神）</span><select name="category"></select><span class="hint" id="catHint"></span></label>
         <label class="f"><span>問卦者</span><select name="gender"><option>男</option><option>女</option></select></label>
       </div>
       <div class="row">
@@ -387,6 +420,18 @@ I.CATEGORIES.forEach(c => f.category.add(new Option(c.name, c.id)));
 f.yongOverride.add(new Option("自動", ""));
 I.YONG_OPTIONS.forEach(y => f.yongOverride.add(new Option(y === "世" ? "世爻（自身）" : y === "應" ? "應爻（對方）" : y, y)));
 f.date.value = today(); f.time.value = nowTime();
+function updateFormHints() {
+  const tips = I.checkQuestion(f.question.value);
+  $("#qTips").hidden = !tips.length;
+  $("#qTips").innerHTML = tips.map(t => `<div>💡 ${esc(t)}</div>`).join("");
+  const c = I.CATEGORIES.find(x => x.id === f.category.value);
+  const y = c ? (c.yong === "love" ? (f.gender.value === "女" ? "官鬼" : "妻財") : c.yong) : "";
+  $("#catHint").textContent = y ? `用神：${y}（${I.YONG_REASON[y]}）` : "";
+}
+f.question.addEventListener("input", updateFormHints);
+f.category.addEventListener("change", updateFormHints);
+f.gender.addEventListener("change", updateFormHints);
+updateFormHints();
 function refreshCases() {
   const titles = [...new Set(db.readings.map(r => r.caseTitle).filter(Boolean))];
   $("#cases").innerHTML = titles.map(t => `<option value="${esc(t)}">`).join("");
@@ -469,6 +514,30 @@ const pColor = p => p >= 60 ? "var(--good)" : p >= 40 ? "var(--mid)" : "var(--ba
 const vClass = v => /^吉|^小吉/.test(v) ? "v-good" : /凶/.test(v) ? "v-bad" : "v-mid";
 const RES = { ok: ["準", "res-ok"], part: ["部分準", "res-part"], no: ["不準", "res-no"] };
 const catName = id => (I.CATEGORIES.find(c => c.id === id) || {}).name || "";
+const ANSWER_WORDS = {
+  stock: ["偏多：上漲機會大", "偏空：上漲機會小"], wealth: ["有財可求", "求財不易"], job: ["錄取機會大", "錄取機會小"],
+  career: ["事業可成", "事業阻礙多"], exam: ["考試／文書可成", "考試／文書不順"], love: ["感情有望", "感情難成"],
+  pregnancy: ["有望", "時機未到"], wait: ["會來／找得到", "不易出現"], lost: ["找得回來", "不易尋回"],
+  lawsuit: ["官司有利", "官司不利"], property: ["買賣可成", "買賣難成"], health: ["恢復順利", "需多留意調養"],
+};
+function directAnswer(r, an) {
+  const p = an.probability, [yes, no] = ANSWER_WORDS[r.category] || ["可成", "難成"];
+  const word = p >= 65 ? yes : p >= 55 ? "偏向" + yes.replace(/：.*/, "") : p > 45 ? "五五波，關鍵在時機與作為" : p > 35 ? "偏向" + no.replace(/：.*/, "") : no;
+  const pos = an.factors.filter(x => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 2).map(x => x.label);
+  const neg = an.factors.filter(x => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 2).map(x => x.label);
+  const y = an.yong || {};
+  let advice;
+  if (!an.yong) advice = "卦中看不到所問之事的著力點，建議換個角度重新問，或補充背景後交給 AI 判讀。";
+  else if (y.yuepo) advice = "用神月破，這個月很難成事；等過了這個月（或填實之日）再積極推動。";
+  else if (y.kong && y.score <= 0) advice = "用神衰而旬空，目前時機未到、虛而不實，先觀望，出旬後再看。";
+  else if (y.kong) advice = "用神旺而旬空，是「時機還沒到」而非沒希望；等出旬或填實之日會有動靜。";
+  else if ((an.ji || []).some(l => (l.moving || l.andong) && l.score > -1)) advice = "忌神發動，阻力明顯；先處理障礙（人、錢、文件），不要硬衝。";
+  else if (p >= 65) advice = "條件有利，可以主動推進，把握下方的應期時間點。";
+  else if (p >= 45) advice = "成敗參半，結果取決於你的作為；準備好替代方案，在應期前後積極爭取。";
+  else advice = "條件不利，宜保守；降低期待或調整目標，避免投入過多資源。";
+  const first = (an.dates || []).find(d => d.kind === "日" && d.dates.length), month = (an.dates || []).find(d => d.kind === "月");
+  return { word, p, pos, neg, advice, first, month };
+}
 
 function renderReading(id) {
   const r = db.readings.find(x => x.id === id);
@@ -498,6 +567,21 @@ function renderReading(id) {
     </div>
     ${r.background ? `<p style="white-space:pre-wrap;margin:10px 0 0;font-size:14px;color:var(--muted)">${esc(r.background)}</p>` : ""}
   </div>
+
+  ${(() => { const A = directAnswer(r, an); return `<div class="card answer">
+    <h2>直接答案 <small>${esc(catName(r.category))}・用神${esc(an.yongName)}</small></h2>
+    <div class="big" style="color:${pColor(A.p)}">${esc(A.word)}</div>
+    <div style="font-size:14px;color:var(--muted)">成事機率 <b style="color:${pColor(A.p)};font-size:16px">${A.p}%</b>${aiProb(r.aiText) != null ? `・AI 評估 <b>${aiProb(r.aiText)}%</b>` : ""}</div>
+    <div class="row2">
+      <div class="kv"><b>最可能的時間（近事看日）</b>${A.first ? `${esc(A.first.text)}<br><span class="hint">${esc(A.first.label)}</span>` : "—"}</div>
+      <div class="kv"><b>遠事看月</b>${A.month ? `${esc(A.month.text)}<br><span class="hint">${esc(A.month.label)}</span>` : "—"}</div>
+    </div>
+    <div class="row2">
+      <div class="kv"><b>有利因素</b>${A.pos.length ? A.pos.map(esc).join("<br>") : "—"}</div>
+      <div class="kv"><b>不利因素</b>${A.neg.length ? A.neg.map(esc).join("<br>") : "—"}</div>
+    </div>
+    <p style="margin:12px 0 0"><b>建議：</b>${esc(A.advice)}</p>
+  </div>`; })()}
 
   <div class="card">
     <div class="hexes">
@@ -529,6 +613,7 @@ function renderReading(id) {
     </details>
     <ul class="notes">${an.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>
     ${an.timing ? `<p style="margin:10px 0 0"><b>應期參考</b></p><ul class="notes" style="margin-top:2px">${an.timing.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+    ${an.dates && an.dates.length ? `<p style="margin:10px 0 0"><b>應期換算成日期</b>（占卜日之後）</p><ul class="dates">${an.dates.map(d => `<li><span class="k">${esc(d.label)}</span><span>${esc(d.text || "—")}</span></li>`).join("")}</ul>` : ""}
     <p class="hint">依月建、日辰、旬空、動變、原忌神等規則自動推算，僅作初步參考；細節請以 AI 或自行綜合判斷為準。</p>
   </div>
 
@@ -594,11 +679,32 @@ function renderHistory() {
   let list = db.readings.slice();
   if (q) list = list.filter(r => [r.caseTitle, r.question, r.background, compute(r).chart.benName].join(" ").includes(q));
   if (!list.length) { $("#historyList").innerHTML = `<p class="empty">${q ? "找不到符合的紀錄" : "還沒有卜卦紀錄"}</p>`; return; }
+  const statsHtml = accuracyStats();
   const groups = new Map();
   list.forEach(r => { const k = r.caseTitle || "（未分類）"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
   const latest = arr => arr.reduce((m, r) => (r.date > m ? r.date : m), "");
   $("#historyList").innerHTML = [...groups.entries()].sort((a, b) => latest(b[1]).localeCompare(latest(a[1]))).map(([k, arr]) =>
     `<div class="card case"><h3>${esc(k)} <span class="pill">${arr.length} 卦</span></h3>${timelineHtml(arr.sort(byDate))}</div>`).join("");
+  if (statsHtml && !q) $("#historyList").insertAdjacentHTML("afterbegin", statsHtml);
+}
+// 應驗統計：用使用者自己標記的「準／部分準／不準」檢視斷卦準度
+function accuracyStats() {
+  const marked = db.readings.filter(r => r.result);
+  const total = db.readings.length;
+  if (!total) return "";
+  const rate = arr => arr.length ? Math.round(arr.reduce((a, r) => a + (r.result === "ok" ? 1 : r.result === "part" ? 0.5 : 0), 0) / arr.length * 100) : null;
+  const withP = marked.map(r => ({ r, p: compute(r).an.probability }));
+  const hi = withP.filter(x => x.p >= 55).map(x => x.r), lo = withP.filter(x => x.p <= 45).map(x => x.r), mid = withP.filter(x => x.p > 45 && x.p < 55).map(x => x.r);
+  const cnt = k => marked.filter(r => r.result === k).length;
+  const all = rate(marked);
+  const row = (label, arr) => `<li><span>${label}<span class="g" style="margin-left:6px">${arr.length} 卦</span></span><span style="display:flex;align-items:center;gap:8px;flex:0 0 46%"><span class="meter" style="flex:1;height:8px"><i style="width:${rate(arr) || 0}%;background:${pColor(rate(arr) || 0)}"></i></span><b class="d" style="width:36px;text-align:right">${arr.length ? rate(arr) + "%" : "—"}</b></span></li>`;
+  return `<div class="card">
+    <h2>斷卦準確度 <small>已標記 ${marked.length}／${total} 卦</small></h2>
+    ${marked.length ? `<div class="prob"><span class="num" style="color:${pColor(all)}">${all}%</span><span class="lab">整體準確率（準 1 分、部分準 0.5 分）<br>準 ${cnt("ok")}・部分準 ${cnt("part")}・不準 ${cnt("no")}</span></div>
+    <ul class="factors">${row("程式判「偏成」（≥55%）", hi)}${row("程式判「五五波」", mid)}${row("程式判「偏不成」（≤45%）", lo)}</ul>
+    <p class="hint">事後在每一卦的「後續應驗」標記準不準，累積越多，越能看出哪一類判斷比較可靠。${marked.length < 10 ? "目前樣本還少，至少累積 10 卦再參考。" : ""}</p>`
+    : `<p class="hint" style="margin:0">事情有結果後，回到該卦按「準／部分準／不準」，這裡就會統計你的斷卦準確率。</p>`}
+  </div>`;
 }
 $("#search").addEventListener("input", renderHistory);
 $("#export").onclick = () => {
@@ -641,10 +747,12 @@ const SYSTEM = `你是一位精通六爻（京房納甲、《增刪卜易》《�
 7. 給出明確結論與應期推估，但說明不確定之處；最後提出具體可行的建議。不要渲染恐懼，不要做醫療、法律、投資的保證。
 
 8. 一定要給出你自己評估的「成事機率」百分比（所問之事朝問卦者期望方向發生的可能性，5%～95%，以 5% 為單位），並說明與程式估計值不同的原因；若事情分階段，可分別給出各階段的機率。
+9. 應期要落到具體日期：資料中已把應期地支換算成國曆日期，請從中挑出你認為最可能的一到兩個日期（或日期區間），並說明依據；若你判斷應期不同，也要寫出具體日期。
+10. 也要考慮三合局、合絆、沖散、暗動、伏吟反吟等細節；用神多現時說明你取哪一爻與理由。
 
 輸出格式（用 Markdown 標題與條列，不要用表格）：
 ## 結論
-（第一行固定寫：**成事機率：約 XX%**）
+（第一行固定寫：**成事機率：約 XX%**；第二行用一句話直接回答問題「會／不會、能／不能」；第三行寫：**最可能時間：具體日期**）
 ## 用神與旺衰
 ## 動變與生克
 ## 世應與人事
@@ -666,7 +774,8 @@ function chartText(r) {
     `排盤（由上爻到初爻）：`,
     ...chart.lines.slice().reverse().map(l => "  " + lineText(l)),
     chart.fushen.length ? `伏神：${chart.fushen.map(x => `${x.liuqin}${x.gz}${x.wxName} 伏於${chart.lines[x.i].label}下（${x.strength}：${x.tags.join("、")}）`).join("；")}` : "伏神：無",
-    `程式規則初判：用神取「${an.yongName}」，判為「${an.verdict}」，估計成事機率 ${an.probability}%（總分 ${an.score}）`,
+    `程式規則初判：用神取「${an.yongName}」（${an.yongReason}），判為「${an.verdict}」，估計成事機率 ${an.probability}%（總分 ${an.score}）${an.sanhe && an.sanhe.length ? `；三合局：${an.sanhe.join("、")}` : ""}`,
+    `應期換算（占卜日之後）：${(an.dates || []).map(d => `${d.label} ${d.text}`).join("；") || "無"}`,
     ...an.factors.map(x => `  · ${x.group}｜${x.label}｜${x.d > 0 ? "+" : ""}${x.d}`),
     ...an.notes.map(n => "  - " + n),
     ...(an.timing || []).map(n => "  - 應期：" + n),
