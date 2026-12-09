@@ -356,8 +356,14 @@
     // 重點待辦（依嚴重度排序）
     const todo = [];
     chart.warnings.filter(w => w.includes("空亡")).forEach(w => todo.push({ lv: 3, t: w }));
-    palaces.filter(p => p.k !== 5 && (p.a === 5 || (p.x === 5 && p.a === 2) || p.combo.text.startsWith("病符遇五黃"))).forEach(p => todo.push({ lv: p.a === 5 ? (p.usages.length ? 3.3 : 3.2) : 3, t: `${p.info.dir}（${p.info.gua}宮）：${p.a === 5 ? `今年五黃到宮` : `山向${p.s}${p.x}`}，避免在此動土、施工、擺放紅色物品；放${WX_ITEM.金}化解${p.usages.length ? `（此處有${p.usages.join("、")}）` : ""}。` }));
-    palaces.filter(p => p.k !== 5 && p.a === 2).forEach(p => todo.push({ lv: 2, t: `${p.info.dir}：流年二黑病符到宮，久坐者注意健康，放金屬擺件、保持安靜。` }));
+    palaces.filter(p => p.k !== 5 && (p.a === 5 || (p.x === 5 && p.a === 2) || p.combo.text.startsWith("病符遇五黃"))).forEach(p => {
+      const where = `${p.info.dir}方${p.usages.length ? `（${p.usages.join("、")}）` : ""}`;
+      const t = p.a === 5
+        ? `${where}：今年五黃煞到，避免施工、別放紅色物品；放銅葫蘆或六帝錢化解。`
+        : `${where}：這區長期有「病符＋五黃」，不宜久坐或當財務區；放銅葫蘆、六帝錢等金屬擺件化解。`;
+      todo.push({ lv: p.a === 5 ? (p.usages.length ? 3.3 : 3.2) : 3, t });
+    });
+    palaces.filter(p => p.k !== 5 && p.a === 2).forEach(p => todo.push({ lv: 2, t: `${p.info.dir}方：今年二黑病符到，坐這裡的人注意健康；放金屬擺件、保持安靜。` }));
     palaces.forEach(p => p.useNotes.filter(n => n.ok === false).forEach(n => todo.push({ lv: 2, t: `${p.info.dir}：${n.t}` })));
     checked.filter(c => c.v < 0).sort((a, b) => a.v - b.v).forEach(c => todo.push({ lv: c.v <= -7 ? 3 : 2, t: `${c.t} → ${c.fix}` }));
     const wangX = palaces.filter(p => p.k !== 5 && p.tx.v >= 1.5).map(p => p.info.dir);
