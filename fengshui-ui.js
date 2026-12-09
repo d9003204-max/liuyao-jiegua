@@ -21,6 +21,8 @@
     f.buildYear.addEventListener("input", updateFacingInfo);
     f.person.onchange = () => { $("#fsManual").hidden = f.person.value !== "manual"; };
     $("#fsCompass").onclick = startCompass;
+    $("#fsRose").onclick = e => { const b = e.target.closest("button[data-d]"); if (!b) return; f.facing.value = b.dataset.d; stopCompass(); updateFacingInfo(); };
+    $("#fsEra").onclick = e => { const b = e.target.closest("button[data-y]"); if (!b) return; f.buildYear.value = b.dataset.y; updateFacingInfo(); };
     $("#fsLock").onclick = () => { const v = $("#fsLive").dataset.v; if (v) { f.facing.value = (+v).toFixed(1); updateFacingInfo(); stopCompass(); A().toast("已鎖定 " + (+v).toFixed(1) + "°"); } };
     $("#fsGo").onclick = submit;
     f.year.value = thisYear();
@@ -46,13 +48,17 @@
   }
   const readSectors = () => { const o = {}; document.querySelectorAll("#fsSectors select").forEach(s => { const v = [...s.selectedOptions].map(x => x.value); if (v.length) o[s.dataset.k] = v; }); return o; };
   const readChecks = () => [...document.querySelectorAll("#fsChecks input:checked")].map(x => x.value);
+  const DIR8 = d => ["北", "東北", "東", "東南", "南", "西南", "西", "西北"][Math.round(((d % 360) + 360) % 360 / 45) % 8];
   function updateFacingInfo() {
     const f = $("#ff"), d = parseFloat(f.facing.value), box = $("#fsFacingInfo");
     const by = +f.buildYear.value;
+    document.querySelectorAll("#fsRose button[data-d]").forEach(b => b.setAttribute("aria-pressed", !isNaN(d) && +b.dataset.d === d));
+    document.querySelectorAll("#fsEra button").forEach(b => b.classList.toggle("on", by && F.periodOf(+b.dataset.y) === F.periodOf(by)));
     const per = by > 1863 ? F.periodOf(by) : null;
-    if (isNaN(d)) { box.textContent = "輸入大門向外的度數（0～360，北為 0、東為 90）"; return; }
+    if (isNaN(d)) { box.textContent = "請選大門方向"; return; }
     const c = F.flyingChart(d, per || F.periodOf(thisYear()));
-    box.innerHTML = `<b>${c.label}</b>（坐 ${c.sittingDeg.toFixed(1)}°、向 ${c.facingDeg.toFixed(1)}°・${F.YUAN[c.xiang.yuan]}${c.mode === "替卦" ? "・替卦" : ""}）${per ? `<br>${by} 年建成：${per} 運宅（${F.PERIOD_RANGE(per).join("–")}）` : ""}${c.warnings.length ? `<br><span style="color:var(--bad)">${esc(c.warnings.join(" "))}</span>` : ""}`;
+    const rough = [0, 45, 90, 135, 180, 225, 270, 315].includes(d);
+    box.innerHTML = `大門朝<b>${DIR8(d)}</b>（${c.label}${rough ? "，以正方位估算" : `，${c.facingDeg.toFixed(1)}°`}）${per ? `・${per} 運宅` : ""}${rough ? `<br><span class="hint">大概方向就能分析；要更準可用羅盤量精確度數。</span>` : ""}${c.warnings.length ? `<br><span style="color:var(--bad)">${esc(c.warnings.join(" "))}</span>` : ""}`;
   }
   // 手機羅盤
   function onOrient(e) {
@@ -97,9 +103,9 @@
   function submit() {
     const f = $("#ff");
     const d = parseFloat(f.facing.value), by = +f.buildYear.value;
-    if (!f.name.value.trim()) { A().toast("請輸入名稱"); return; }
-    if (isNaN(d) || d < 0 || d >= 360) { A().toast("請輸入 0～360 的坐向度數"); return; }
-    if (!(by >= 1864 && by <= 2100)) { A().toast("請輸入建成（或入住）年份"); return; }
+    if (isNaN(d) || d < 0 || d >= 360) { A().toast("請先選大門朝哪個方向"); return; }
+    if (!(by >= 1864 && by <= 2100)) { A().toast("請選大約什麼時候建成"); return; }
+    if (!f.name.value.trim()) f.name.value = kind === "home" ? "我的家" : "我的辦公室";
     const rec = {
       name: f.name.value.trim(), kind, facing: d, buildYear: by, year: +f.year.value || thisYear(),
       person: f.person.value, birth: f.birth.value, gender: f.gender.value, sectors: readSectors(), checks: readChecks(),
@@ -119,6 +125,8 @@
     f.person.value = rec.person || ""; $("#fsManual").hidden = f.person.value !== "manual";
     document.querySelectorAll("#fsSectors select").forEach(s => { [...s.options].forEach(o => { o.selected = (rec.sectors[s.dataset.k] || []).includes(o.value); }); s.onchange(); });
     document.querySelectorAll("#fsChecks input").forEach(c => { c.checked = rec.checks.includes(c.value); });
+    $("#ff details.adv").open = Object.keys(rec.sectors || {}).length > 0 || (rec.checks || []).length > 0 || !!rec.notes;
+    $("#ff details.mini").open = ![0, 45, 90, 135, 180, 225, 270, 315].includes(rec.facing);
     updateFacingInfo();
   }
 
@@ -159,12 +167,16 @@
     const y2 = F.annual(year);
     const summary = `${an.chart.label}，${an.period} 運宅（${an.cur === an.period ? "當運" : `現行 ${an.cur} 運`}），綜合 ${an.total} 分「${an.grade}」。${pats.length ? `格局為${pats.map(p => p.name).join("、")}。` : ""}${an.todo[0] ? `最優先：${an.todo[0].t.replace(/ → .*/, "")}` : ""}`;
     const lvIcon = { 3: "🔴", 2: "🟠", 1: "🟢" };
+    const summaryShort = `大門朝${DIR8(an.chart.facingDeg)}（${an.chart.label}），${an.period} 運的${r.kind === "home" ? "房子" : "辦公室"}，整體「${an.grade}」。${pats.length ? `格局：${pats.map(p => p.name).join("、")}。` : ""}`;
     $("#v-fschart").innerHTML = `
     <div class="card">
       <div class="row" style="align-items:center"><h2 style="margin:0">${esc(r.name)}</h2><span class="pill" style="flex:none">${r.kind === "home" ? "住家" : "辦公室"}</span></div>
       <div class="prob" style="margin-top:10px"><span class="num" style="color:${pColor(an.total)}">${an.total}</span><span class="lab"><b style="color:${pColor(an.total)}">風水綜合指數・${an.grade}</b><br>${esc(an.chart.label)}・向 ${an.chart.facingDeg.toFixed(1)}°</span></div>
       <div class="meter"><i style="width:${an.total}%;background:${pColor(an.total)}"></i></div>
-      <p style="margin:12px 0 0;font-size:15px">${esc(summary)}</p>
+      <p style="margin:12px 0 0;font-size:15px">${esc(summaryShort)}</p>
+      <p style="margin:12px 0 0"><b>先做這三件事</b></p>
+      <ol class="quick3">${an.todo.slice(0, 3).map(t => `<li>${esc(t.t)}</li>`).join("") || "<li>目前沒有需要特別處理的項目，維持整潔明亮即可。</li>"}</ol>
+      ${an.person ? `<div class="seatline">🪑 <b>${esc(personOf(r).name)}的座位：</b>坐<b>${an.seats[0].dir}區</b>，桌子面向<b>${an.faceDirs[0].dir}</b>${an.seats[1] ? `（次選：${an.seats[1].dir}區）` : ""}</div>` : `<div class="seatline">🪑 在「修改資料」選擇命主，就會告訴你坐哪裡、桌子面向哪裡。</div>`}
       <div class="meta">
         <span class="pill">${an.period} 運宅（${r.buildYear}）</span><span class="pill">${F.houseGroup(an.chart.zuo.palace)}・${F.PALACE_INFO[an.chart.zuo.palace].gua}宅</span>
         ${an.person ? `<span class="pill">${esc(personOf(r).name)}：${an.person.name}（${an.person.group}）</span>` : ""}
@@ -177,12 +189,6 @@
         <button class="btn alt sm" id="fsEdit" style="flex:none">修改資料</button>
       </div>
       <details style="margin-top:10px"><summary>指數怎麼算的</summary><ul class="factors">${an.comp.map(c => `<li><span>${esc(c.t)}</span><span class="d ${c.v > 0 ? "pos" : c.v < 0 ? "neg" : ""}">${c.v > 0 ? "+" : ""}${c.v}</span></li>`).join("")}</ul><p class="hint">以 62 分為基準，加上玄空格局、向首與坐山星曜旺衰、宅運、宅命相配、空亡、巒頭與用途配置。</p></details>
-    </div>
-
-    <div class="card" id="fsTodo">
-      <h2>改善清單 <small>依優先順序</small></h2>
-      <ul class="todo">${an.todo.map(t => `<li><span>${lvIcon[t.lv]}</span><span>${esc(t.t)}</span></li>`).join("") || "<li>目前沒有需要特別處理的項目。</li>"}</ul>
-      <p class="hint">🔴 優先處理　🟠 建議調整　🟢 可善用的好位置</p>
     </div>
 
     <div class="card">
@@ -206,6 +212,13 @@
       ${sel.remedies.length ? `<p style="margin:8px 0 2px"><b>化解／催旺建議</b></p><ul class="notes" style="margin-top:0">${sel.remedies.map(m => `<li>用「${m.wx}」${esc(m.why)}：${F.WX_ITEM[m.wx]}；顏色宜${F.WX_COLOR[m.wx]}</li>`).join("")}</ul>` : ""}
       ${sel.tx.v >= 1.5 ? `<p class="hint">向星${sel.tx.label}：宜動、宜明亮、宜開闊，適合入口、走道、業務或流動水景。</p>` : ""}
       ${sel.ts.v >= 1.5 ? `<p class="hint">山星${sel.ts.label}：宜靜、宜有實牆或高櫃，適合主管與需要專注的座位。</p>` : ""}
+    </div>
+
+    <details class="more"><summary>展開完整分析（改善清單、座位、八宅、流年流月、格局）</summary>
+    <div class="card" id="fsTodo">
+      <h2>改善清單 <small>依優先順序</small></h2>
+      <ul class="todo">${an.todo.map(t => `<li><span>${lvIcon[t.lv]}</span><span>${esc(t.t)}</span></li>`).join("") || "<li>目前沒有需要特別處理的項目。</li>"}</ul>
+      <p class="hint">🔴 優先處理　🟠 建議調整　🟢 可善用的好位置</p>
     </div>
 
     ${an.person ? `<div class="card">
@@ -235,6 +248,8 @@
     </div>
 
     ${pats.length ? `<div class="card"><h2>玄空格局</h2><ul class="pats">${pats.map(x => `<li><b class="pt ${x.good === true ? "pt-g" : x.good === false ? "pt-b" : "pt-m"}">${x.name}</b><span>${esc(x.desc)}</span></li>`).join("")}</ul>${an.period !== an.cur ? `<p class="hint">本宅為 ${an.period} 運宅，已進入 ${an.cur} 運；若格局失運，可考慮在 ${an.cur} 運期間大修（換大門、天花、地板並停工後重新入住）以「換運」。</p>` : ""}</div>` : ""}
+
+    </details>
 
     <div class="card">
       <h2>AI 風水解析</h2>
